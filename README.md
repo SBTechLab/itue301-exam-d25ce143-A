@@ -70,3 +70,67 @@ npm run dev
    - Clear existing network requests.
    - Open `/my-parcels` and confirm the `AgentPanel` chunk has **not** downloaded.
    - Navigate to `/agent` (logged in as an agent) and confirm `AgentPanel-*.js` downloads on demand.
+
+## Task 3 Summary (Express REST API, Middleware Pipeline & JWT Authentication)
+- Built the Express + Mongoose backend in `backend/` connected to `mongodb://127.0.0.1:27017/my_project` with explicit collection names `Customer`, `Hub`, and `Parcel`.
+- Implemented global `requestLogger` (`[METHOD] [PATH] [STATUS] [RESPONSE-TIME ms]` via `res.on('finish')`), `authGuard` (JWT verification), `authorize(...roles)` (403 role guard), `validateParcel` (400 validation before DB queries), `notFoundHandler` (404), and `errorHandler` (global safe JSON errors).
+- Implemented all 8 `/api/v1/` endpoints for auth, hubs, and parcels.
+
+### Backend Run Command
+```powershell
+cd backend
+npm install
+npm run dev
+```
+
+## Richardson Maturity Model (RMM)
+
+**Level 2 (HTTP Verbs + Resources + Status Codes)**
+
+This API is at **Richardson Maturity Model Level 2** because it exposes distinct resource URIs (`/api/v1/auth/*`, `/api/v1/hubs/*`, `/api/v1/parcels/*`), uses standard HTTP methods semantically (`GET`, `POST`, `PATCH`), and returns appropriate HTTP status codes (`200`, `201`, `400`, `401`, `403`, `404`, `409`, `500`). It is not Level 3 because responses do not include HATEOAS hypermedia links or action controls.
+
+## Task 4 Summary (MongoDB + Mongoose Schema Design, Validation & Business Rules)
+
+### Schemas & Validation
+- **Customer (`Customer` collection):** `name` (required), `email` (required, unique, lowercase), `password` (required, `select: false`), `phone`, `role` (`customer`, `agent`, `admin`, default `customer`), `{ timestamps: true }`. Login uses `.select('+password')`.
+- **Hub (`Hub` collection):** `name` (required), `city` (required), `pincode` (required, `/^[0-9]{6}$/`), `isOperational` (default `true`), `{ timestamps: true }`.
+- **Parcel (`Parcel` collection):** `trackingId` (required, unique), `customerId` (ref `Customer`), `originHubId` (ref `Hub`), `destinationCity` (required), `weightKg` (`0.1`–`30`), `serviceType` (`standard`/`express`, default `standard`), `charge` (min `0`), `status` (`booked`, `in-transit`, `out-for-delivery`, `delivered`, `cancelled`), `{ timestamps: true }`.
+- **Compound Index:** `{ customerId: 1, createdAt: -1 }` on `Parcel`.
+
+### Hub Seed Data (`backend/seedHubs.js`)
+Run `npm run seed` in `backend/` to idempotently insert 3 hubs:
+- `Ahmedabad Central` (`380001`, `isOperational: true`)
+- `Surat Hub` (`395003`, `isOperational: true`)
+- `Pune Hub` (`411001`, `isOperational: false`)
+
+To view them in MongoDB Compass: connect to `mongodb://127.0.0.1:27017`, open `my_project`, and select the `Hub` collection.
+
+### Business Rules & Error Mapping
+- **Charge Calculation:** Standard `50 + (20 * weightKg)`, Express `(50 + (20 * weightKg)) * 1.5`, rounded to nearest rupee (2 kg express = `₹135`). Server ignores client-supplied `charge`.
+- **Tracking ID:** `SP` + timestamp + 4 random digits (e.g. `SP17967205485311464`).
+- **Cancellation Rule:** Only the owning customer can cancel a parcel, and only while `status === 'booked'`.
+- **Forward-Only Status Flow:** `['booked', 'in-transit', 'out-for-delivery', 'delivered']`. Rejects skipped, backward, or post-`delivered`/`cancelled` updates with HTTP `400`.
+- **Database Error Mapping:**
+  - `ValidationError` → HTTP `400` `{ success: false, message: "Validation failed", errors: [...] }`
+  - Duplicate key (`11000`) → HTTP `409`
+  - `CastError` (invalid ObjectId) → HTTP `400` `{ "success": false, "message": "Invalid ID format" }`
+
+### Task 4 Actual Test Results
+| Test Case | Expected | Actual Result |
+|---|---|---|
+| Seed 3 hubs (1 non-operational) | 3 hubs, `Pune Hub` false | Passed (3 hubs: `Ahmedabad Central`, `Surat Hub`, `Pune Hub`) |
+| Parcel compound index `{ customerId: 1, createdAt: -1 }` | Index present in MongoDB | Passed (`[{"_id":1},{"trackingId":1},{"customerId":1,"createdAt":-1}]`) |
+| Book 2 kg express parcel (with fake client charge `999`) | `201`, charge `135` | Passed (`201`, `Charge: 135`, `SP17967205485311464`) |
+| Book using non-operational hub (`Pune Hub`) | `400` | Passed (`400`, `"Selected origin hub is currently not operational"`) |
+| Book using nonexistent hub | `400` | Passed (`400`, `"Origin hub does not exist"`) |
+| Weight `< 0.1` or `> 30` | `400` | Passed (`400` for `0.05` and `35`) |
+| Cancel booked parcel, then cancel again | `200`, then `400` | Passed (`200` `cancelled`, then `400`) |
+| Invalid ObjectId (`CastError`) | `400` | Passed (`400`, `{ "success": false, "message": "Invalid ID format" }`) |
+
+### Task 4 Screenshots to Capture
+1. **MongoDB Compass — Collections:** `my_project` showing `Customer`, `Hub`, and `Parcel`.
+2. **MongoDB Compass — Seeded Hubs:** `Hub` collection showing all 3 hubs including `Pune Hub` (`isOperational: false`).
+3. **MongoDB Compass — Parcel Document:** `Parcel` document showing `trackingId`, `charge`, `status`, `createdAt`, `updatedAt`.
+4. **MongoDB Compass — Parcel Indexes:** `Parcel` Indexes tab showing `customerId_1_createdAt_-1`.
+5. **Postman — Non-Operational Hub Rejection:** `POST /api/v1/parcels` with `Pune Hub` returning HTTP `400`.
+6. **Postman — Database Error Mapping:** `PATCH /api/v1/parcels/invalid-id/cancel` returning HTTP `400` (`Invalid ID format`) or duplicate email returning HTTP `409`.
