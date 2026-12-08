@@ -1,21 +1,41 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { apiRequest } from "../api/api";
-
-const SAMPLE_HUBS = ["Mumbai Hub", "Delhi Hub", "Bengaluru Hub", "Ahmedabad Hub"];
 
 export default function BookParcelPage() {
   const { token, logout } = useAuth();
   const navigate = useNavigate();
 
-  const [originHub, setOriginHub] = useState(SAMPLE_HUBS[0]);
+  const [hubs, setHubs] = useState([]);
+  const [originHubId, setOriginHubId] = useState("");
   const [destinationCity, setDestinationCity] = useState("");
   const [weightKg, setWeightKg] = useState("1");
-  const [serviceType, setServiceType] = useState("standard");
+  const [serviceType, setServiceType] = useState(
+    () => localStorage.getItem("sp_default_service") || "standard"
+  );
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
+
+  useEffect(() => {
+    const loadHubs = async () => {
+      try {
+        const res = await apiRequest("/api/v1/hubs");
+        const data = await res.json();
+        const hubList = data.hubs || data.data || [];
+        setHubs(hubList);
+        if (hubList.length > 0) {
+          const firstOperational = hubList.find((h) => h.isOperational) || hubList[0];
+          setOriginHubId(firstOperational._id);
+        }
+      } catch {
+        setError("Unable to load origin hubs.");
+      }
+    };
+
+    loadHubs();
+  }, []);
 
   // Calculate live estimated charge directly during rendering
   const numericWeight = parseFloat(weightKg);
@@ -30,7 +50,7 @@ export default function BookParcelPage() {
     setError("");
     setSuccessMessage("");
 
-    if (!originHub.trim()) {
+    if (!originHubId) {
       setError("Please select an origin hub.");
       return;
     }
@@ -38,8 +58,8 @@ export default function BookParcelPage() {
       setError("Destination city is required.");
       return;
     }
-    if (!isValidWeight) {
-      setError("Weight must be a positive number.");
+    if (!isValidWeight || numericWeight < 0.1 || numericWeight > 30) {
+      setError("Weight must be between 0.1 kg and 30 kg.");
       return;
     }
 
@@ -50,7 +70,7 @@ export default function BookParcelPage() {
         method: "POST",
         token,
         body: {
-          originHub: originHub.trim(),
+          originHubId,
           destinationCity: destinationCity.trim(),
           weightKg: numericWeight,
           serviceType,
@@ -89,8 +109,25 @@ export default function BookParcelPage() {
 
   return (
     <div className="page-container">
+      <div className="page-header">
+        <div className="title-with-back">
+          <button
+            type="button"
+            className="btn-back"
+            onClick={() => navigate(-1)}
+          >
+            ← Back
+          </button>
+          <div>
+            <h2>Book a Parcel</h2>
+            <p className="info-text">
+              Select an operational origin hub and enter parcel details for instant pricing.
+            </p>
+          </div>
+        </div>
+      </div>
+
       <div className="card form-card">
-        <h2>Book a Parcel</h2>
 
         {error && <p className="error-text">{error}</p>}
         {successMessage && <p className="success-text">{successMessage}</p>}
@@ -100,14 +137,18 @@ export default function BookParcelPage() {
             <label htmlFor="originHub">Origin Hub</label>
             <select
               id="originHub"
-              value={originHub}
-              onChange={(e) => setOriginHub(e.target.value)}
+              value={originHubId}
+              onChange={(e) => setOriginHubId(e.target.value)}
             >
-              {SAMPLE_HUBS.map((hub) => (
-                <option key={hub} value={hub}>
-                  {hub}
-                </option>
-              ))}
+              {hubs.length === 0 ? (
+                <option value="">Loading hubs...</option>
+              ) : (
+                hubs.map((hub) => (
+                  <option key={hub._id} value={hub._id}>
+                    {hub.name} ({hub.city}) {!hub.isOperational ? "— Inactive" : ""}
+                  </option>
+                ))
+              )}
             </select>
           </div>
 
@@ -122,36 +163,39 @@ export default function BookParcelPage() {
             />
           </div>
 
-          <div className="form-group">
-            <label htmlFor="weightKg">Weight (kg)</label>
-            <input
-              id="weightKg"
-              type="number"
-              step="0.1"
-              min="0.1"
-              value={weightKg}
-              onChange={(e) => setWeightKg(e.target.value)}
-            />
-          </div>
+          <div className="form-row">
+            <div className="form-group">
+              <label htmlFor="weightKg">Weight (kg)</label>
+              <input
+                id="weightKg"
+                type="number"
+                step="0.1"
+                min="0.1"
+                max="30"
+                value={weightKg}
+                onChange={(e) => setWeightKg(e.target.value)}
+              />
+            </div>
 
-          <div className="form-group">
-            <label htmlFor="serviceType">Service Type</label>
-            <select
-              id="serviceType"
-              value={serviceType}
-              onChange={(e) => setServiceType(e.target.value)}
-            >
-              <option value="standard">Standard</option>
-              <option value="express">Express</option>
-            </select>
+            <div className="form-group">
+              <label htmlFor="serviceType">Service Type</label>
+              <select
+                id="serviceType"
+                value={serviceType}
+                onChange={(e) => setServiceType(e.target.value)}
+              >
+                <option value="standard">Standard</option>
+                <option value="express">Express (1.5×)</option>
+              </select>
+            </div>
           </div>
 
           <div className="estimate-box">
-            <span>Estimated Charge:</span>
+            <span>Estimated Charge</span>
             <strong>₹{estimate}</strong>
           </div>
 
-          <button type="submit" className="btn btn-primary" disabled={submitting}>
+          <button type="submit" className="btn btn-primary btn-block" disabled={submitting}>
             {submitting ? "Booking..." : "Book Parcel"}
           </button>
         </form>

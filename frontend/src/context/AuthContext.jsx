@@ -3,25 +3,36 @@ import { createContext, useContext, useState } from "react";
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
-  const [customer, setCustomer] = useState(null);
-  const [token, setToken] = useState(null);
-  const [role, setRole] = useState(null);
+  const [customer, setCustomer] = useState(() => {
+    const saved = localStorage.getItem("sp_customer");
+    return saved ? JSON.parse(saved) : null;
+  });
+  const [token, setToken] = useState(() => localStorage.getItem("sp_token") || null);
+  const [role, setRole] = useState(() => localStorage.getItem("sp_role") || null);
 
-  /**
-   * Updates authentication state.
-   * Supports both real JWT backend responses ({ customer, token, role })
-   * and simple demo login for Task 1 frontend testing.
-   */
   const login = (authData) => {
-    setCustomer(authData.customer || null);
-    setToken(authData.token || null);
-    setRole(authData.role || "customer");
+    const nextCustomer = authData.customer || null;
+    const nextToken = authData.token || null;
+    const nextRole = authData.role || "customer";
+
+    setCustomer(nextCustomer);
+    setToken(nextToken);
+    setRole(nextRole);
+
+    if (nextToken) {
+      localStorage.setItem("sp_token", nextToken);
+      localStorage.setItem("sp_role", nextRole);
+      localStorage.setItem("sp_customer", JSON.stringify(nextCustomer));
+    }
   };
 
   const logout = () => {
     setCustomer(null);
     setToken(null);
     setRole(null);
+    localStorage.removeItem("sp_token");
+    localStorage.removeItem("sp_role");
+    localStorage.removeItem("sp_customer");
   };
 
   return (

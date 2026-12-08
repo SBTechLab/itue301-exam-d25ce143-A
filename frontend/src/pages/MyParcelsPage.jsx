@@ -14,7 +14,7 @@ const STATUS_OPTIONS = [
 ];
 
 export default function MyParcelsPage() {
-  const { token, logout } = useAuth();
+  const { token, customer, logout } = useAuth();
   const navigate = useNavigate();
 
   const [parcels, setParcels] = useState([]);
@@ -109,10 +109,64 @@ export default function MyParcelsPage() {
       ? parcels
       : parcels.filter((parcel) => parcel.status === statusFilter);
 
+  const activeCount = parcels.filter((p) =>
+    ["booked", "in-transit", "out-for-delivery"].includes(p.status)
+  ).length;
+  const deliveredCount = parcels.filter((p) => p.status === "delivered").length;
+  const totalSpent = parcels
+    .filter((p) => p.status !== "cancelled")
+    .reduce((sum, p) => sum + (p.charge || 0), 0);
+
   return (
     <div className="page-container">
       <div className="page-header">
-        <h2>My Parcels</h2>
+        <div className="title-with-back">
+          <button
+            type="button"
+            className="btn-back"
+            onClick={() => navigate(-1)}
+          >
+            ← Back
+          </button>
+          <div>
+            <h2>Customer Dashboard</h2>
+            <p className="info-text">
+              Welcome back, <strong>{customer?.name || "Customer"}</strong>. Track and manage your shipments.
+            </p>
+          </div>
+        </div>
+        <div className="header-actions">
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => navigate("/book")}
+          >
+            + Book Parcel
+          </button>
+        </div>
+      </div>
+
+      <div className="stats-grid">
+        <div className="stat-card">
+          <span className="stat-label">Total Parcels</span>
+          <strong className="stat-value">{parcels.length}</strong>
+        </div>
+        <div className="stat-card">
+          <span className="stat-label">Active Shipments</span>
+          <strong className="stat-value">{activeCount}</strong>
+        </div>
+        <div className="stat-card">
+          <span className="stat-label">Delivered</span>
+          <strong className="stat-value">{deliveredCount}</strong>
+        </div>
+        <div className="stat-card">
+          <span className="stat-label">Total Spent</span>
+          <strong className="stat-value">₹{totalSpent}</strong>
+        </div>
+      </div>
+
+      <div className="section-toolbar">
+        <h3>My Parcels</h3>
         <div className="filter-group">
           <label htmlFor="statusFilter">Filter by Status:</label>
           <select
