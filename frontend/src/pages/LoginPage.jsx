@@ -32,9 +32,19 @@ export default function LoginPage() {
       return;
     }
 
-    if (mode === "register" && (!name.trim() || !phone.trim())) {
-      setError("Name and phone number are required to register.");
-      return;
+    if (mode === "register") {
+      if (!name.trim() || !phone.trim()) {
+        setError("Name and phone number are required to register.");
+        return;
+      }
+      if (!/^[0-9]{10}$/.test(phone.trim())) {
+        setError("Phone number must be exactly 10 digits.");
+        return;
+      }
+      if (password.length < 8) {
+        setError("Password must be at least 8 characters.");
+        return;
+      }
     }
 
     setSubmitting(true);
@@ -167,10 +177,12 @@ export default function LoginPage() {
               </div>
 
               <div className="form-group">
-                <label htmlFor="phone">Phone Number</label>
+                <label htmlFor="phone">Phone Number (10 digits)</label>
                 <input
                   id="phone"
                   type="tel"
+                  pattern="[0-9]{10}"
+                  maxLength={10}
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
                   placeholder="9876543210"
@@ -193,13 +205,18 @@ export default function LoginPage() {
           </div>
 
           <div className="form-group">
-            <label htmlFor="password">Password</label>
+            <label htmlFor="password">
+              Password {mode === "register" ? "(min 8 characters)" : ""}
+            </label>
             <input
               id="password"
               type="password"
+              minLength={mode === "register" ? 8 : undefined}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="Enter your password"
+              placeholder={
+                mode === "register" ? "At least 8 characters" : "Enter your password"
+              }
               required
             />
           </div>

@@ -26,8 +26,8 @@ const parcelSchema = new mongoose.Schema(
     weightKg: {
       type: Number,
       required: [true, "Weight is required"],
-      min: [0.1, "weightKg must be at least 0.1"],
-      max: [30, "weightKg must be at most 30"],
+      min: [1, "weightKg must be at least 1"],
+      max: [100, "weightKg must be at most 100"],
     },
     serviceType: {
       type: String,

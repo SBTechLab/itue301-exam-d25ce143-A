@@ -13,6 +13,20 @@ const register = async (req, res, next) => {
       });
     }
 
+    if (password.length < 8) {
+      return res.status(400).json({
+        success: false,
+        message: "Password must be at least 8 characters long",
+      });
+    }
+
+    if (!/^[0-9]{10}$/.test(phone.trim())) {
+      return res.status(400).json({
+        success: false,
+        message: "Phone number must be exactly 10 digits",
+      });
+    }
+
     const existingCustomer = await Customer.findOne({ email: email.toLowerCase().trim() });
     if (existingCustomer) {
       return res.status(409).json({

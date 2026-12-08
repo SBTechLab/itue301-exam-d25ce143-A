@@ -58,8 +58,8 @@ export default function BookParcelPage() {
       setError("Destination city is required.");
       return;
     }
-    if (!isValidWeight || numericWeight < 0.1 || numericWeight > 30) {
-      setError("Weight must be between 0.1 kg and 30 kg.");
+    if (!isValidWeight || numericWeight < 1 || numericWeight > 100) {
+      setError("Weight must be between 1 kg and 100 kg.");
       return;
     }
 
@@ -165,13 +165,13 @@ export default function BookParcelPage() {
 
           <div className="form-row">
             <div className="form-group">
-              <label htmlFor="weightKg">Weight (kg)</label>
+              <label htmlFor="weightKg">Weight (1–100 kg)</label>
               <input
                 id="weightKg"
                 type="number"
                 step="0.1"
-                min="0.1"
-                max="30"
+                min="1"
+                max="100"
                 value={weightKg}
                 onChange={(e) => setWeightKg(e.target.value)}
               />

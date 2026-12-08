@@ -9,10 +9,10 @@ const validateParcel = (req, res, next) => {
   }
 
   const weight = Number(weightKg);
-  if (Number.isNaN(weight) || weight < 0.1 || weight > 30) {
+  if (Number.isNaN(weight) || weight < 1 || weight > 100) {
     return res.status(400).json({
       success: false,
-      message: "weightKg must be a valid number between 0.1 and 30",
+      message: "weightKg must be a valid number between 1 and 100",
     });
   }
 
