@@ -1,12 +1,19 @@
 import { useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { useAuth } from "../context/AuthContext";
+import { apiRequest } from "../api/api";
 
 const SAMPLE_HUBS = ["Mumbai Hub", "Delhi Hub", "Bengaluru Hub", "Ahmedabad Hub"];
 
 export default function BookParcelPage() {
+  const { token, logout } = useAuth();
+  const navigate = useNavigate();
+
   const [originHub, setOriginHub] = useState(SAMPLE_HUBS[0]);
   const [destinationCity, setDestinationCity] = useState("");
   const [weightKg, setWeightKg] = useState("1");
   const [serviceType, setServiceType] = useState("standard");
+  const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
 
@@ -18,7 +25,7 @@ export default function BookParcelPage() {
     ? Math.round(serviceType === "express" ? baseCharge * 1.5 : baseCharge)
     : 0;
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
     setSuccessMessage("");
@@ -36,12 +43,48 @@ export default function BookParcelPage() {
       return;
     }
 
-    setSuccessMessage(
-      `Parcel booked from ${originHub} to ${destinationCity.trim()} (${numericWeight} kg, ${serviceType}) — Estimated Charge: ₹${estimate}`
-    );
-    setDestinationCity("");
-    setWeightKg("1");
-    setServiceType("standard");
+    setSubmitting(true);
+
+    try {
+      const response = await apiRequest("/api/v1/parcels", {
+        method: "POST",
+        token,
+        body: {
+          originHub: originHub.trim(),
+          destinationCity: destinationCity.trim(),
+          weightKg: numericWeight,
+          serviceType,
+        },
+      });
+
+      if (response.status === 401) {
+        logout();
+        navigate("/", { replace: true });
+        return;
+      }
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || "Failed to book parcel.");
+      }
+
+      const createdParcel = data.parcel || data.data || data;
+      const trackingId = createdParcel.trackingId;
+
+      setSuccessMessage(
+        trackingId
+          ? `Parcel booked successfully! Tracking ID: ${trackingId}`
+          : "Parcel booked successfully!"
+      );
+      setDestinationCity("");
+      setWeightKg("1");
+      setServiceType("standard");
+    } catch (err) {
+      setError(err.message || "Unable to book parcel. Please try again.");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -108,8 +151,8 @@ export default function BookParcelPage() {
             <strong>₹{estimate}</strong>
           </div>
 
-          <button type="submit" className="btn btn-primary">
-            Book Parcel
+          <button type="submit" className="btn btn-primary" disabled={submitting}>
+            {submitting ? "Booking..." : "Book Parcel"}
           </button>
         </form>
       </div>
