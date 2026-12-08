@@ -1,6 +1,7 @@
 const express = require("express");
 const {
   bookParcel,
+  getAllParcels,
   getMyParcels,
   cancelParcel,
   updateParcelStatus,
@@ -12,6 +13,7 @@ const validateParcel = require("../middleware/validateParcel");
 const router = express.Router();
 
 router.post("/", authGuard, authorize("customer"), validateParcel, bookParcel);
+router.get("/", authGuard, authorize("agent"), getAllParcels);
 router.get("/my", authGuard, authorize("customer"), getMyParcels);
 router.patch("/:id/cancel", authGuard, cancelParcel);
 router.patch("/:id/status", authGuard, authorize("agent"), updateParcelStatus);

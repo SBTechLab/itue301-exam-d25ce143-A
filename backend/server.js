@@ -14,6 +14,9 @@ const app = express();
 // Connect to MongoDB
 connectDB();
 
+// Register event listeners once at startup
+require("./listeners/notificationListener");
+
 // 1. Global request logger
 app.use(requestLogger);
 

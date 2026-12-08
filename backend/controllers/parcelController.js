@@ -1,5 +1,7 @@
 const Hub = require("../models/Hub");
 const Parcel = require("../models/Parcel");
+const Customer = require("../models/Customer");
+const parcelEvents = require("../events/parcelEvents");
 const generateTrackingId = require("../utils/generateTrackingId");
 
 const FLOW = ["booked", "in-transit", "out-for-delivery", "delivered"];
@@ -50,12 +52,39 @@ const bookParcel = async (req, res, next) => {
       status: "booked",
     });
 
+    const customer = await Customer.findById(req.user.id).select("email");
+
+    // Emit asynchronous notification event without waiting for it to finish
+    parcelEvents.emit("parcel-booked", {
+      trackingId: parcel.trackingId,
+      destinationCity: parcel.destinationCity,
+      customerEmail: customer ? customer.email : "unknown",
+    });
+
     res.status(201).json({
       success: true,
       message: "Parcel booked successfully",
       trackingId: parcel.trackingId,
       parcel,
       data: parcel,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+const getAllParcels = async (req, res, next) => {
+  try {
+    const parcels = await Parcel.find()
+      .populate("customerId", "name email")
+      .populate("originHubId", "name city")
+      .sort({ createdAt: -1 });
+
+    res.status(200).json({
+      success: true,
+      message: "All parcels retrieved successfully",
+      parcels,
+      data: parcels,
     });
   } catch (error) {
     next(error);
@@ -173,6 +202,7 @@ const updateParcelStatus = async (req, res, next) => {
 
 module.exports = {
   bookParcel,
+  getAllParcels,
   getMyParcels,
   cancelParcel,
   updateParcelStatus,
