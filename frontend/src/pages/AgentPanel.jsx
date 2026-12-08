@@ -10,10 +10,14 @@ export default function AgentPanel() {
         <p>
           Welcome, <strong>{customer?.name || "Agent"}</strong>.
         </p>
-        <p>
-          This is the lazy-loaded Agent Dashboard. Parcel dispatch and status
-          management will be connected in upcoming tasks.
-        </p>
+
+        <section className="placeholder-section">
+          <h3>Parcel Status Updates</h3>
+          <p>
+            Placeholder section for parcel status updates. Agent dispatch and
+            status management tools will be implemented in upcoming tasks.
+          </p>
+        </section>
       </div>
     </div>
   );
