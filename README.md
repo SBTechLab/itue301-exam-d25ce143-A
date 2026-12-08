@@ -45,7 +45,12 @@ npm run dev
 ```
 
 ### Backend
-*(Backend Express server will be implemented in Task 3.)*
+```powershell
+cd backend
+npm install
+npm run seed
+npm run dev
+```
 
 ## Performance Evidence (Lazy Loading)
 
@@ -54,9 +59,9 @@ npm run dev
 | Build | Main JS bundle size |
 |---|---|
 | Before lazy loading | Not measured (lazy loading was already implemented in Task 1) |
-| After lazy loading | `274.27 kB` (`dist/assets/index-CkNL8DW0.js`, gzip: `86.92 kB`) |
+| After lazy loading | `284.46 kB` (`dist/assets/index-D57pGuqu.js`, gzip: `89.22 kB`) |
 
-- **Separate `AgentPanel` chunk:** `dist/assets/AgentPanel-CL7H29Oy.js` — `0.61 kB` (gzip: `0.36 kB`)
+- **Separate `AgentPanel` chunk:** `dist/assets/AgentPanel-DgRQ9XNA.js` — `5.59 kB` (gzip: `1.77 kB`)
 
 ## Screenshot Instructions
 
@@ -134,3 +139,50 @@ To view them in MongoDB Compass: connect to `mongodb://127.0.0.1:27017`, open `m
 4. **MongoDB Compass — Parcel Indexes:** `Parcel` Indexes tab showing `customerId_1_createdAt_-1`.
 5. **Postman — Non-Operational Hub Rejection:** `POST /api/v1/parcels` with `Pune Hub` returning HTTP `400`.
 6. **Postman — Database Error Mapping:** `PATCH /api/v1/parcels/invalid-id/cancel` returning HTTP `400` (`Invalid ID format`) or duplicate email returning HTTP `409`.
+
+## Task 5 Summary (Caching, Event-Driven Processing & Scaling Analysis)
+
+### In-Memory Caching (`node-cache`)
+- Shared cache instance in `backend/config/cache.js` with `stdTTL: 60` (60 seconds) and cache key `hubs:all`.
+- `GET /api/v1/hubs` checks `cache.get('hubs:all')`: returns `X-Cache: HIT` from memory without querying MongoDB, or queries MongoDB on `X-Cache: MISS` and stores the result for 60s.
+- `PATCH /api/v1/hubs/:id` calls `cache.del('hubs:all')` only after a successful database update so subsequent `GET /api/v1/hubs` requests return fresh data.
+
+### Hub Cache Response-Time Measurements
+Measured locally against `GET /api/v1/hubs` (note: you can also replace these with your own Postman response times if required):
+
+| Request | Cache status | Response time (ms) |
+|---|---|---:|
+| 1 | MISS | 7.95 |
+| 2 | MISS | 4.35 |
+| 3 | MISS | 3.54 |
+| 4 | HIT | 2.20 |
+| 5 | HIT | 2.00 |
+| 6 | HIT | 1.81 |
+| Average | MISS | 5.28 |
+| Average | HIT | 2.00 |
+
+Cache HIT requests were faster on average (`2.00 ms` vs `5.28 ms`) because the server returned previously stored hub data from memory instead of querying MongoDB.
+
+### Asynchronous EventEmitter & Notification Listener
+- `backend/events/parcelEvents.js` exports a single shared `ParcelEvents` (`EventEmitter`) instance.
+- `backend/listeners/notificationListener.js` is registered once at startup in `backend/server.js` and listens for `parcel-booked` with `{ trackingId, destinationCity, customerEmail }`, simulating a 2-second SMS notification with `try/catch` error isolation.
+- `POST /api/v1/parcels` emits `parcel-booked` after saving the parcel and immediately returns HTTP `201` without waiting for the 2-second listener.
+
+Actual terminal timing output from booking test:
+```text
+[NOTIFY] start - 2026-12-08T09:08:49.210Z - SP17967209292062215 (cust5_1796720929006@example.com -> Surat)
+[POST] [/api/v1/parcels] [201] [6 ms]
+[NOTIFY] done - 2026-12-08T09:08:51.221Z - SP17967209292062215
+```
+
+## Scaling Analysis – Three Backend Instances
+
+With 3 load-balanced instances, `node-cache` keeps separate per-instance memory, so invalidating `hubs:all` on instance A leaves stale data on instances B and C; replace it with **Redis** as a shared distributed cache. Similarly, in-process `EventEmitter` events emitted on instance A are invisible to instances B and C and are lost if the process crashes; replace it with a durable message broker like **RabbitMQ** or **Redis Streams** consumed by background workers. In a stateless service design, instances must not hold shared application state or pending work in local memory so any instance can handle any request reliably.
+
+### Task 5 Screenshots to Capture
+1. **Postman (`X-Cache: MISS`):** First `GET http://localhost:5000/api/v1/hubs` showing `X-Cache: MISS` in Response Headers.
+2. **Postman (`X-Cache: HIT`):** Second `GET http://localhost:5000/api/v1/hubs` showing `X-Cache: HIT` in Response Headers.
+3. **Postman Response Times:** Response times for 3 `MISS` and 3 `HIT` requests.
+4. **Postman Cache Invalidation:** Agent `PATCH /api/v1/hubs/:id` followed by `GET /api/v1/hubs` returning `X-Cache: MISS` with updated `isOperational`.
+5. **Backend Terminal:** Console showing `[NOTIFY] start`, `[POST] [/api/v1/parcels] [201]`, and `[NOTIFY] done` (~2s later).
+6. **README.md:** Showing the response-time table and 3-instance scaling analysis.
